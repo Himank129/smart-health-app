@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Smart Health App — Dotted Trail</title>
+
+<!-- Leaflet CSS -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+
+<style>
+  :root{
+    --accent:#0078ff;
+    --inactiveaccent:gray;
+    --bg1:#b8f1ff;
+    --bg2:#66a6ff;
+    --card:#ffffff;
+    --primary: #4a90e2;
+    --primary-dark: #357abd;
+    --light: #f8f9fa;
+    --dark: #343a40;
+    --gray: #6c757d;
+    --border: #dee2e6;
+    --success: #28a745;
+    --danger: #dc3545;
+    --warning: #ffc107;
+    --radius: 12px;
+    --shadow: 0 4px 20px rgba(0,0,0,0.1);
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    font-family:Poppins, Arial, sans-serif;
+    background: linear-gradient(135deg,var(--bg1),var(--bg2));
+    min-height:100vh;
+    padding-top:72px;
+  }
+
+  /* ==== TOPBAR ==== */
+  .topbar{
+    position:fixed; top:12px; left:50%; transform:translateX(-50%);
+    width:95%; max-width:1100px; height:56px;
+    background:rgba(255,255,255,0.95); border-radius:12px;
+    display:flex; align-items:center; justify-content:space-between;
+    padding:8px 14px; gap:12px; box-shadow:0 8px 24px rgba(0,0,0,0.12); z-index:999;
+  }
+  .brand{ color:var(--accent); font-weight:800; font-size:18px; }
+  .tabs{ display:flex; gap:8px; }
+  .tab-btn{ padding:8px 12px; border-radius:10px; border:1px solid transparent; background:transparent; cursor:pointer; font-weight:700; }
+  .tab-btn.active{ background:var(--accent); color:white; }
+  .tab-btn.inactive{ background:var(--inactiveaccent); color:white; }
+
+  .top-actions{ display:flex; gap:12px; align-items:center; }
+  .user-name{ color:var(--accent); font-weight:700; }
+  .logout{ color:#ff4d4d; cursor:pointer; text-decoration:underline; font-weight:600; display:none; }
+
+  /* ==== APP ==== */
+  .app{ width:95%; max-width:1100px; background:var(--card); border-radius:14px; margin:20px auto 40px; box-shadow:0 14px 40px rgba(0,0,0,0.14); overflow:hidden; }
+  .content{ display:flex; gap:20px; padding:18px; align-items:flex-start; }
+
+  .main{ flex:2; min-height:520px; }
+  .sidebar{ flex:1; background:#fbfcff; padding:14px; border-left:1px solid #f0f4ff; max-height:72vh; overflow:auto; }
+
+  /* ==== LOGIN ==== */
+  #loginContainer{ display:flex; justify-content:center; align-items:center; width:100%; min-height:calc(100vh - 100px); padding:28px; }
+  .login-card{ width:360px; background:var(--card); border-radius:12px; padding:20px; box-shadow:0 10px 30px rgba(0,0,0,0.12); text-align:center; }
+  .login-card h1{ margin:0 0 8px 0; color:var(--accent); }
+
+  /* ==== COMMON ==== */
+  .card{ background:var(--card); border-radius:12px; padding:16px; box-shadow:0 6px 18px rgba(0,0,0,0.06); max-width:760px; margin:8px auto; }
+  .row{ display:flex; gap:12px; }
+  .col{ flex:1; }
+
+  label{ display:block; font-weight:700; margin-top:8px; color:#333; }
+  input[type=number], select, input[type=text], input[type=password]{ width:100%; padding:10px; border-radius:8px; border:1px solid #e3e7ef; font-size:15px; }
+
+  button{ padding:12px; border-radius:10px; border:none; background:var(--accent); color:white; font-weight:800; cursor:pointer; margin-top:12px; }
+  button.secondary{ background:#eef6ff; color:var(--accent); border:1px solid #d5eaff; }
+  button.danger{ background:#ff5a5a; }
+
+  .result{ margin-top:12px; padding:10px; border-radius:10px; background:#fbfdff; border:1px solid #eef6ff; font-weight:700; color:var(--accent); }
+
+  /* ==== MAP ==== */
+  #map{ width:100%; height:420px; border-radius:10px; border:1px solid #eef6ff; margin-top:12px; }
+  .tracker-controls{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .small{ padding:8px 10px; border-radius:8px; font-weight:700; cursor:pointer; }
+
+  .info-row{ display:flex; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .info{ background:white; padding:8px 10px; border-radius:8px; border:1px solid #f0f3ff; font-weight:700; min-width:120px; text-align:center; }
+
+  .history-item{ background:white; padding:8px; margin:8px 0; border-radius:8px; border:1px solid #eee; cursor:pointer; display:flex; gap:10px; align-items:center; }
+  .history-item .meta{ flex:1; }
+  .preview-map{ width:200px; height:120px; border-radius:8px; border:1px solid #e6eefc; overflow:hidden; }
+
+  @media (max-width:900px){
+    .content{ flex-direction:column; padding:12px; }
+    #map{ height:320px; }
+    .preview-map{ width:140px; height:90px; }
+  }
+
+  /* ==================== CALENDAR ==================== */
+  .calendar-container { max-width: 100%; margin: 0 auto; padding: 0; }
+  .calendar-header { 
+    display: flex; justify-content: space-between; align-items: center; 
+    padding: 1rem; background-color: var(--primary); color: white; font-weight: 600; 
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+  .calendar-header h2 { font-size: 1.3rem; margin: 0; }
+  .nav-btn { 
+    background: rgba(255,255,255,0.2); width: 36px; height: 36px; 
+    border-radius: 50%; display: flex; align-items: center; justify-content: center; 
+    font-size: 1.2rem; cursor:pointer; 
+  }
+  .nav-btn:hover { background: rgba(255,255,255,0.3); }
+
+  .weekdays { display: grid; grid-template-columns: repeat(7, 1fr); background-color: #f1f3f5; border-bottom: 1px solid var(--border); }
+  .weekday { padding: 0.8rem 0.4rem; text-align: center; font-weight: 600; font-size: 0.85rem; color: var(--dark); }
+
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); background: white; }
+  .day { min-height: 90px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 0.5rem; position: relative; cursor: pointer; transition: background-color .2s; }
+  .day:hover { background-color: #f8f9fa; }
+  .day:nth-child(7n){ border-right:none; }
+  .day-number { font-weight: 600; font-size: .95rem; margin-bottom: .3rem; display:block; }
+  .day.other-month { color:#adb5bd; background:#f8f9fa; }
+  .day.today { background:#e3f2fd; border:2px solid var(--primary); }
+  .day.today .day-number { color:var(--primary); font-weight:700; }
+  .day.selected { background:#fff3cd; border:2px solid var(--warning); }
+
+  .notes { font-size:.7rem; line-height:1.3; max-height:50px; overflow:hidden; }
+  .note-item { 
+    background:#e3f2fd; color:var(--primary-dark); padding:2px 5px; border-radius:4px; margin-bottom:2px; 
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; position:relative; font-size:.68rem; 
+  }
+  .note-item .delete-note { 
+    display:none; position:absolute; right:3px; top:50%; transform:translateY(-50%); 
+    font-size:.7rem; color:var(--danger); cursor:pointer; 
+  }
+  .note-item:hover .delete-note { display:inline; }
+
+  .add-note-btn { 
+    position:absolute; bottom:4px; right:4px; width:20px; height:20px; 
+    background:var(--success); color:white; border-radius:50%; font-size:.8rem; 
+    display:flex; align-items:center; justify-content:center; opacity:0; transition:opacity .2s; cursor:pointer; font-weight:bold; 
+  }
+  .day:hover .add-note-btn { opacity:1; }
+
+  .modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); padding:1rem; overflow-y:auto; z-index:1000; }
+  .modal-content { background:white; margin:auto; padding:1.5rem; border-radius:var(--radius); max-width:500px; width:100%; box-shadow:var(--shadow); }
+  .close { float:right; font-size:1.6rem; font-weight:bold; cursor:pointer; color:var(--gray); }
+  .close:hover { color:var(--dark); }
+
+  /* ==================== GALLERY ==================== */
+  .gallery-thumb {
+    width:100%; height:140px; border-radius:8px; border:1px solid #e6eefc;
+    cursor:pointer; object-fit:cover; transition: all .2s;
+  }
+  .gallery-thumb:hover { transform: scale(1.02); box-shadow: 0 8px 25px rgba(0,120,255,0.3); opacity: .9; }
+
+  .gallery-item {
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+  }
+  .delete-photo-btn {
+    position: absolute;
+    top: 6px; right: 6px;
+    background: rgba(255,0,0,0.8);
+    color: white;
+    border: none;
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    font-size: 14px;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.2s;
+    z-index: 2;
+  }
+  .gallery-item:hover .delete-photo-btn {
+    opacity: 1;
+  }
+
+  #cameraContainer video {
+    max-width: 100%; height: 300px; object-fit: cover; border-radius: 12px;
+  }
+
+  /* ==================== SIDEBAR ==================== */
+  .today-notes {
+    background: #e3f2fd;
+    border: 1px solid var(--primary);
+    border-radius: 10px;
+    padding: 12px;
+    margin-top: 16px;
+    font-size: 0.9rem;
+  }
+  .today-notes h4 {
+    margin: 0 0 8px 0;
+    color: var(--primary-dark);
+    font-weight: 700;
+  }
+  .today-notes ul {
+    margin: 0; padding-left: 18px;
+    list-style: disc;
+  }
+  .today-notes li {
+    margin: 4px 0;
+    color: var(--primary-dark);
+  }
+  .today-notes .empty {
+    color: #666;
+    font-style: italic;
+  }
+</style>
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <div id="topbar" class="topbar" style="display:none;">
+    <div style="display:flex; gap:12px; align-items:center;">
+      <div class="brand">Smart Health App</div>
+      <div class="tabs" role="tablist">
+        <button id="tabHealth" class="tab-btn active">My Health Check</button>
+        <button id="tabGPS" class="tab-btn inactive">My GPS Tracker</button>
+        <button id="tabCalendar" class="tab-btn inactive">Calendar</button>
+        <button id="tabGallery" class="tab-btn inactive">Gallery</button>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div id="displayUser" class="user-name"></div>
+      <div id="logoutBtn" class="logout" onclick="logout()">Logout</div>
+    </div>
+  </div>
+
+  <!-- LOGIN -->
+  <div id="loginContainer">
+    <div class="login-card">
+      <h1>Smart Health</h1>
+      <p>Sign in with Google — your data syncs across devices!</p>
+      <button id="googleSignIn" style="background:#fff;color:#444;border:1px solid #ddd;padding:12px 24px;border-radius:8px;font-weight:600;cursor:pointer;">
+        Sign in with Google
+      </button>
+      <p style="font-size:13px; color:#666; margin-top:16px;">No account? Just sign in — we create one!</p>
+    </div>
+  </div>
+
+  <!-- APP -->
+  <div id="appContainer" class="app" style="display:none;">
+    <div class="content">
+      <!-- MAIN -->
+      <div class="main">
+        <!-- HEALTH -->
+        <section id="healthSection">
+          <div class="card">
+            <h2 style="color:var(--accent); text-align:center;">BMI — My Health Check</h2>
+            <div class="row">
+              <div class="col"><label>Age</label><input id="age" type="number" placeholder="e.g., 16"></div>
+              <div class="col"><label>Sex</label><select id="sex"><option value="">Select</option><option value="male">Male</option><option value="female">Female</option><option value="other">Other</option></select></div>
+            </div>
+            <label>Height (cm)</label><input id="height" type="number" placeholder="e.g., 160">
+            <label>Weight (kg)</label><input id="weight" type="number" placeholder="e.g., 55">
+            <div style="display:flex; gap:10px;">
+              <button onclick="checkHealth()">Check My Health</button>
+              <button class="secondary" onclick="fillSample()">Fill sample</button>
+            </div>
+            <div id="output" class="result" style="display:none;"></div>
+          </div>
+        </section>
+
+        <!-- GPS -->
+        <section id="gpsSection" style="display: none;">
+          <div class="card">
+            <h2 style="color:var(--accent); text-align:center;">Live Route Tracker</h2>
+            <div id="map"></div>
+            <div class="tracker-controls">
+              <button id="startBtn" class="small" onclick="startTracking()">Start</button>
+              <button id="stopBtn" class="small" onclick="stopTracking()" disabled>Stop</button>
+              <button id="saveBtn" class="small" onclick="saveRoute()" disabled>Save</button>
+              <button class="small" onclick="clearCurrentRoute()">Clear</button>
+            </div>
+            <div class="info-row">
+              <div class="info">Status: <span id="trackStatus">Idle</span></div>
+              <div class="info">Accuracy: <span id="accuracy">—</span></div>
+              <div class="info">Distance: <span id="distance">0.00</span> m</div>
+              <div class="info">Points: <span id="pointsCount">0</span></div>
+            </div>
+            <hr>
+            <h3 style="color:var(--accent);">Saved Routes</h3>
+            <div id="savedRoutesList"><p style="color:gray;">No routes yet.</p></div>
+          </div>
+        </section>
+
+        <!-- CALENDAR -->
+        <section id="calendarSection" style="display:none;">
+          <div class="card">
+            <div class="calendar-container">
+              <header style="background:white;padding:1rem;border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:1rem;">
+                <h1 style="color:var(--primary);margin:0 0 .5rem;">Calendar Notes</h1>
+                <div class="header-controls" style="display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;">
+                  <button id="prevYear">« Year</button>
+                  <button id="prevMonth">‹ Month</button>
+                  <select id="monthSelect"></select>
+                  <select id="yearSelect"></select>
+                  <button id="nextMonth">Month ›</button>
+                  <button id="nextYear">Year »</button>
+                  <button id="todayBtn" class="secondary">Today</button>
+                </div>
+              </header>
+              <div class="calendar" style="background:white;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow);">
+                <div class="calendar-header">
+                  <button class="nav-btn" id="prevMonthHeader">‹</button>
+                  <h2 id="monthYear"></h2>
+                  <button class="nav-btn" id="nextMonthHeader">›</button>
+                </div>
+                <div class="weekdays">
+                  <div class="weekday">Sun</div><div class="weekday">Mon</div><div class="weekday">Tue</div>
+                  <div class="weekday">Wed</div><div class="weekday">Thu</div><div class="weekday">Fri</div><div class="weekday">Sat</div>
+                </div>
+                <div class="days" id="calendarDays"></div>
+              </div>
+            </div>
+            <div id="noteModal" class="modal">
+              <div class="modal-content">
+                <span class="close">×</span>
+                <h3 id="modalTitle">Add Note</h3>
+                <input type="text" id="noteTitle" placeholder="Title">
+                <textarea id="noteText" placeholder="Details..."></textarea>
+                <div id="existingNotesContainer" style="display:none;">
+                  <h4>Existing Notes</h4>
+                  <div id="noteList"></div>
+                </div>
+                <div style="display:flex; gap:8px; margin-top:12px;">
+                  <button id="cancelNote" class="secondary">Cancel</button>
+                  <button id="saveNote">Save</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- GALLERY -->
+        <section id="gallerySection" style="display:none;">
+          <div class="card">
+            <h2 style="color:var(--accent); text-align:center;">Photo Gallery</h2>
+            <div style="text-align:center; margin-bottom:20px;">
+              <button id="openCameraBtn">Open Camera</button>
+            </div>
+            <div id="cameraContainer" style="display:none; text-align:center; margin-bottom:20px; background:#f8fcff; padding:20px; border-radius:12px;">
+              <video id="video" autoplay playsinline></video>
+              <div style="margin-top:16px; display:flex; gap:12px; justify-content:center;">
+                <button id="captureBtn" class="small" style="background:var(--success);">Capture</button>
+                <button id="closeCameraBtn" class="small" style="background:#ff5a5a;">Close</button>
+              </div>
+            </div>
+            <h3>Your Photos (<span id="photoCount">0</span>)</h3>
+            <div id="galleryGrid" style="display:grid; gap:8px; grid-template-columns:repeat(auto-fill,minmax(140px,1fr));">
+              <p style="grid-column:1/-1; color:#777; text-align:center; padding:40px;">No photos yet</p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- SIDEBAR -->
+      <aside class="sidebar">
+        <h3>BMI History</h3>
+        <div id="historyList"></div>
+        <button class="danger" onclick="clearHistory()">Clear</button>
+        <hr>
+        <h3 style="color:var(--accent);">Saved Routes</h3>
+        <div id="routesListSidebar"></div>
+        <div class="today-notes">
+          <h4>Today’s Notes</h4>
+          <div id="todayNotesList"><p class="empty">Nothing today</p></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Leaflet -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- FULL FIREBASE SCRIPT -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDsVV6JAd-1fx01UiyguEiWvZk2s8vrTcY",
+      authDomain: "smartapp-75656.firebaseapp.com",
+      projectId: "smartapp-75656",
+      storageBucket: "smartapp-75656.appspot.com",
+      messagingSenderId: "915287128989",
+      appId: "1:915287128989:web:f40e23acd90fd56dc80d74"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    let currentUser = null;
+    let userData = { bmiHistory: [], profile: {}, routes: [], calendarNotes: {} };
+    let map, userMarker, watchId = null, currentRoute = [], totalDistance = 0, segmentLayers = [];
+    let stream = null;
+    const GALLERY_KEY = 'galleryPhotos';
+    const previewMaps = {};
+
+    const loginContainer = document.getElementById('loginContainer');
+    const appContainer = document.getElementById('appContainer');
+    const topbar = document.getElementById('topbar');
+    const displayUser = document.getElementById('displayUser');
+
+    // ===== GOOGLE SIGN IN =====
+    document.getElementById('googleSignIn').onclick = () => {
+      const provider = new GoogleAuthProvider();
+      signInWithPopup(auth, provider).catch(err => alert("Error: " + err.message));
+    };
+
+    onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        currentUser = user;
+        displayUser.textContent = user.displayName.split(' ')[0];
+        loginContainer.style.display = 'none';
+        appContainer.style.display = 'block';
+        topbar.style.display = 'flex';
+        await loadUserData();
+        enterApp();
+      } else {
+        loginContainer.style.display = 'flex';
+        appContainer.style.display = 'none';
+        topbar.style.display = 'none';
+      }
+    });
+
+    window.logout = () => { stopTracking(); stopCamera(); signOut(auth); };
+
+    async function loadUserData() {
+      const ref = doc(db, "users", currentUser.uid);
+      const snap = await getDoc(ref);
+      userData = snap.exists() ? snap.data() : { bmiHistory: [], profile: {}, routes: [], calendarNotes: {} };
+    }
+
+    async function saveUserData() {
+      await setDoc(doc(db, "users", currentUser.uid), userData, { merge: true });
+    }
+
+    function enterApp() {
+      document.getElementById('age').value = userData.profile.age || '';
+      document.getElementById('sex').value = userData.profile.sex || '';
+      document.getElementById('height').value = userData.profile.height || '';
+      renderHistory(); renderRoutesSidebar(); renderSavedRoutesList(); renderGallery(); renderTodayNotes();
+      document.getElementById('tabHealth').click();
+    }
+
+    // ===== BMI =====
+    window.checkHealth = async () => {
+      const age = document.getElementById('age').value;
+      const sex = document.getElementById('sex').value;
+      const height = document.getElementById('height').value;
+      const weight = document.getElementById('weight').value;
+      if (!age || !sex || !height || !weight) return alert("Fill all");
+      userData.profile = { age, sex, height };
+      const bmi = (weight / ((height/100)**2)).toFixed(1);
+      const status = bmi < 18.5 ? "Underweight" : bmi < 25 ? "Healthy" : bmi < 30 ? "Overweight" : "Obese";
+      userData.bmiHistory.push({ date: new Date().toLocaleString(), bmi, status });
+      await saveUserData();
+      renderHistory();
+      document.getElementById('output').innerHTML = `<strong>BMI: ${bmi}</strong><br>Status: ${status}`;
+      document.getElementById('output').style.display = 'block';
+    };
+
+    window.fillSample = () => {
+      document.getElementById('age').value = 16;
+      document.getElementById('sex').value = 'male';
+      document.getElementById('height').value = 165;
+      document.getElementById('weight').value = 58;
+    };
+
+    function renderHistory() {
+      const list = document.getElementById('historyList');
+      list.innerHTML = userData.bmiHistory.slice().reverse().map(h =>
+        `<div class="history-item"><strong>${h.date}</strong><br>BMI: ${h.bmi} (${h.status})</div>`
+      ).join('') || '<p>No records.</p>';
+    }
+
+    window.clearHistory = async () => {
+      if (confirm("Clear all?")) {
+        userData.bmiHistory = [];
+        await saveUserData();
+        renderHistory();
+      }
+    };
+
+    // ===== TABS =====
+    const tabs = ['tabHealth', 'tabGPS', 'tabCalendar', 'tabGallery'];
+    tabs.forEach(id => {
+      document.getElementById(id).onclick = () => {
+        tabs.forEach(t => {
+          const btn = document.getElementById(t);
+          btn.classList.toggle('active', t === id);
+          btn.classList.toggle('inactive', t !== id);
+        });
+        document.getElementById('healthSection').style.display = id === 'tabHealth' ? 'block' : 'none';
+        document.getElementById('gpsSection').style.display = id === 'tabGPS' ? 'block' : 'none';
+        document.getElementById('calendarSection').style.display = id === 'tabCalendar' ? 'block' : 'none';
+        document.getElementById('gallerySection').style.display = id === 'tabGallery' ? 'block' : 'none';
+        if (id === 'tabGPS') initMap();
+        if (id === 'tabCalendar') initCalendar();
+        if (id === 'tabGallery') renderGallery();
+      };
+    });
+
+    // ===== GPS =====
+    function initMap() {
+      if (map) return;
+      map = L.map('map').setView([20.5937, 78.9629], 5);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const toRad = x => x * Math.PI / 180;
+      const R = 6371000;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    window.startTracking = () => {
+      if (!navigator.geolocation) return alert("GPS not supported");
+      initMap(); clearCurrentRoute();
+      watchId = navigator.geolocation.watchPosition(pos => {
+        const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
+        document.getElementById('accuracy').textContent = Math.round(acc) + ' m';
+        if (!userMarker) userMarker = L.circleMarker([lat, lng], { radius: 7, color: '#0078ff' }).addTo(map);
+        userMarker.setLatLng([lat, lng]);
+        const last = currentRoute[currentRoute.length - 1];
+        if (!last || haversineMeters(last[0], last[1], lat, lng) >= 2) {
+          currentRoute.push([lat, lng, Date.now(), acc]);
+          if (last) {
+            totalDistance += haversineMeters(last[0], last[1], lat, lng);
+            L.polyline([last.slice(0,2), [lat, lng]], { color: '#0078ff', weight: 4, dashArray: '1,8' }).addTo(map);
+          }
+          document.getElementById('distance').textContent = totalDistance.toFixed(2);
+          document.getElementById('pointsCount').textContent = currentRoute.length;
+        }
+        map.setView([lat, lng], 16);
+      }, () => alert("GPS error"), { enableHighAccuracy: true });
+      ['startBtn', 'trackStatus'].forEach(id => document.getElementById(id).disabled = true);
+      document.getElementById('stopBtn').disabled = false;
+      document.getElementById('trackStatus').textContent = 'Tracking';
+    };
+
+    window.stopTracking = () => {
+      if (watchId) navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+      document.getElementById('startBtn').disabled = false;
+      document.getElementById('stopBtn').disabled = true;
+      document.getElementById('saveBtn').disabled = currentRoute.length === 0;
+      document.getElementById('trackStatus').textContent = 'Stopped';
+    };
+
+    window.clearCurrentRoute = () => {
+      currentRoute = []; totalDistance = 0; segmentLayers.forEach(l => map.removeLayer(l)); segmentLayers = [];
+      ['distance', 'pointsCount'].forEach(id => document.getElementById(id).textContent = '0');
+      document.getElementById('accuracy').textContent = '—';
+      document.getElementById('saveBtn').disabled = true;
+    };
+
+    window.saveRoute = async () => {
+      if (currentRoute.length === 0) return;
+      const name = prompt("Route name:", `Route ${new Date().toLocaleString()}`);
+      userData.routes.push({ id: 'r'+Date.now(), name: name || 'Route', date: new Date().toLocaleString(), distance_m: totalDistance.toFixed(2), points: currentRoute });
+      await saveUserData();
+      renderRoutesSidebar(); renderSavedRoutesList();
+      alert("Route saved to cloud!");
+      document.getElementById('saveBtn').disabled = true;
+    };
+
+    function renderRoutesSidebar() {
+      const list = document.getElementById('routesListSidebar');
+      list.innerHTML = userData.routes.slice().reverse().map(r =>
+        `<div class="history-item"><div class="meta"><strong>${r.name}</strong><br><small>${r.date} — ${r.distance_m} m</small></div>
+         <div><button class="small" onclick="viewRoute('${r.id}')">View</button>
+         <button class="small" onclick="deleteRoute('${r.id}')">Delete</button></div></div>`
+      ).join('') || '<p>No routes.</p>';
+    }
+
+    function renderSavedRoutesList() {
+      const box = document.getElementById('savedRoutesList');
+      box.innerHTML = userData.routes.slice().reverse().map(r => {
+        const pid = `p${r.id}`;
+        return `<div class="history-item"><div class="meta"><strong>${r.name}</strong><br><small>${r.date}</small></div>
+                <div id="${pid}" class="preview-map"></div>
+                <div><button class="small" onclick="viewRoute('${r.id}')">Open</button></div></div>`;
+      }).join('') || '<p>No routes.</p>';
+      setTimeout(() => userData.routes.forEach(r => initPreviewMap(`p${r.id}`, r.points)), 100);
+    }
+
+    function initPreviewMap(id, points) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const pm = L.map(id, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false });
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(pm);
+      const latlngs = points.map(p => [p[0], p[1]]);
+      const poly = L.polyline(latlngs, { color: '#0078ff', weight: 3 }).addTo(pm);
+      pm.fitBounds(poly.getBounds(), { padding: [6,6] });
+    }
+
+    window.viewRoute = id => {
+      const r = userData.routes.find(x => x.id === id);
+      if (!r) return;
+      initMap();
+      const latlngs = r.points.map(p => [p[0], p[1]]);
+      L.polyline(latlngs, { color: '#0078ff', weight: 5 }).addTo(map);
+      map.fitBounds(L.polyline(latlngs).getBounds());
+      document.getElementById('tabGPS').click();
+    };
+
+    window.deleteRoute = async id => {
+      if (confirm("Delete?")) {
+        userData.routes = userData.routes.filter(r => r.id !== id);
+        await saveUserData();
+        renderRoutesSidebar(); renderSavedRoutesList();
+      }
+    };
+
+    // ===== GALLERY (LOCAL) =====
+    window.openCameraBtn.onclick = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) return alert("Camera not supported");
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      document.getElementById('video').srcObject = stream;
+      document.getElementById('cameraContainer').style.display = 'block';
+      document.getElementById('openCameraBtn').style.display = 'none';
+    };
+
+    window.closeCameraBtn.onclick = stopCamera;
+    function stopCamera() {
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      document.getElementById('cameraContainer').style.display = 'none';
+      document.getElementById('openCameraBtn').style.display = 'inline-block';
+    }
+
+    window.captureBtn.onclick = () => {
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d');
+      canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+      const photos = JSON.parse(localStorage.getItem(GALLERY_KEY) || '[]');
+      photos.unshift({ dataUrl, timestamp: new Date().toISOString() });
+      if (photos.length > 100) photos.pop();
+      localStorage.setItem(GALLERY_KEY, JSON.stringify(photos));
+      renderGallery(); alert("Photo saved!");
+      stopCamera();
+    };
+
+    function renderGallery() {
+      const photos = JSON.parse(localStorage.getItem(GALLERY_KEY) || '[]');
+      document.getElementById('photoCount').textContent = photos.length;
+      const grid = document.getElementById('galleryGrid');
+      grid.innerHTML = photos.map((p, i) => `
+        <div class="gallery-item">
+          <img src="${p.dataUrl}" class="gallery-thumb" onclick="openFullScreen('${p.dataUrl}')">
+          <button class="delete-photo-btn" onclick="event.stopPropagation(); if(confirm('Delete?')){ const ph = JSON.parse(localStorage.getItem('galleryPhotos')||'[]'); ph.splice(${i},1); localStorage.setItem('galleryPhotos', JSON.stringify(ph)); renderGallery(); }">×</button>
+        </div>
+      `).join('') || '<p style="grid-column:1/-1; color:#777; text-align:center; padding:40px;">No photos yet</p>';
+    }
+
+    window.openFullScreen = src => {
+      const modal = document.createElement('div');
+      modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.95);z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px;cursor:pointer;';
+      modal.innerHTML = `<img src="${src}" style="max-width:98vw;max-height:98vh;border-radius:12px;">
+                         <button style="position:absolute;top:20px;right:20px;width:50px;height:50px;border-radius:50%;background:var(--accent);color:white;border:none;font-size:20px;cursor:pointer;">×</button>`;
+      modal.onclick = e => { if (e.target === modal || e.target.tagName === 'BUTTON') modal.remove(); };
+      document.body.appendChild(modal);
+    };
+
+    // ===== CALENDAR =====
+    let currentCalendarDate = new Date();
+    let selectedCalendarDate = null;
+
+    function initCalendar() {
+      populateMonthSelect(); populateYearSelect(); renderCalendar(currentCalendarDate); setupCalendarEvents();
+    }
+
+    function populateMonthSelect() {
+      const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+      const select = document.getElementById('monthSelect');
+      select.innerHTML = months.map((m,i) => `<option value="${i}">${m}</option>`).join('');
+    }
+
+    function populateYearSelect() {
+      const select = document.getElementById('yearSelect');
+      const year = new Date().getFullYear();
+      select.innerHTML = Array.from({length:21},(_,i)=>year-10+i).map(y=>`<option value="${y}">${y}</option>`).join('');
+    }
+
+    function renderCalendar(date) {
+      const year = date.getFullYear(), month = date.getMonth();
+      document.getElementById('monthYear').textContent = `${date.toLocaleString('default',{month:'long'})} ${year}`;
+      document.getElementById('monthSelect').value = month; document.getElementById('yearSelect').value = year;
+      const daysContainer = document.getElementById('calendarDays'); daysContainer.innerHTML = '';
+      const firstDay = new Date(year, month, 1).getDay();
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const daysInPrev = new Date(year, month, 0).getDate();
+      for (let i = firstDay - 1; i >= 0; i--) addDay(daysInPrev - i, year, month - 1, true);
+      for (let d = 1; d <= daysInMonth; d++) addDay(d, year, month, false);
+      const total = Math.ceil((firstDay + daysInMonth) / 7) * 7;
+      for (let d = 1; d <= total - firstDay - daysInMonth; d++) addDay(d, year, month + 1, true);
+    }
+
+    function addDay(day, year, month, other) {
+      const div = document.createElement('div');
+      div.className = `day ${other ? 'other-month' : ''}`;
+      const key = `${year}-${String(month+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+      const today = new Date();
+      if (!other && day===today.getDate() && month===today.getMonth() && year===today.getFullYear()) div.classList.add('today');
+      div.innerHTML = `<span class="day-number">${day}</span><div class="notes"></div>`;
+      const notesDiv = div.querySelector('.notes');
+      if (userData.calendarNotes[key]) {
+        userData.calendarNotes[key].slice(0,3).forEach((n,i) => {
+          const ni = document.createElement('div'); ni.className = 'note-item'; ni.textContent = n.title;
+          const del = document.createElement('span'); del.className = 'delete-note'; del.textContent = '×';
+          del.onclick = e => { e.stopPropagation(); deleteCalendarNote(key, i); };
+          ni.appendChild(del); notesDiv.appendChild(ni);
+        });
+      }
+      const addBtn = document.createElement('div'); addBtn.className = 'add-note-btn'; addBtn.textContent = '+';
+      addBtn.onclick = e => { e.stopPropagation(); openNoteModal(new Date(year, month, day)); };
+      div.appendChild(addBtn);
+      div.onclick = () => { if (!other) { document.querySelectorAll('.day').forEach(d=>d.classList.remove('selected')); div.classList.add('selected'); openNoteModal(new Date(year, month, day)); } };
+      document.getElementById('calendarDays').appendChild(div);
+    }
+
+    function openNoteModal(date) {
+      selectedCalendarDate = date;
+      const key = getKey(date);
+      document.getElementById('modalTitle').textContent = `Notes: ${date.toLocaleDateString()}`;
+      document.getElementById('noteTitle').value = ''; document.getElementById('noteText').value = '';
+      const container = document.getElementById('existingNotesContainer');
+      const list = document.getElementById('noteList'); list.innerHTML = '';
+      if (userData.calendarNotes[key] && userData.calendarNotes[key].length > 0) {
+        container.style.display = 'block';
+        userData.calendarNotes[key].forEach((n,i) => {
+          const item = document.createElement('div'); item.innerHTML = `<div><strong>${n.title}</strong><br>${n.text}</div><button class="small" style="background:#ff5a5a;" onclick="deleteCalendarNote('${key}',${i})">Delete</button>`;
+          list.appendChild(item);
+        });
+      } else container.style.display = 'none';
+      document.getElementById('noteModal').style.display = 'block';
+    }
+
+    window.saveNote = async () => {
+      const title = document.getElementById('noteTitle').value.trim();
+      const text = document.getElementById('noteText').value.trim();
+      if (!title && !text) return alert("Add something");
+      const key = getKey(selectedCalendarDate);
+      if (!userData.calendarNotes[key]) userData.calendarNotes[key] = [];
+      userData.calendarNotes[key].push({ title: title || 'Note', text });
+      await saveUserData();
+      closeModal();
+    };
+
+    function deleteCalendarNote(key, i) {
+      if (confirm("Delete?")) {
+        userData.calendarNotes[key].splice(i, 1);
+        if (userData.calendarNotes[key].length === 0) delete userData.calendarNotes[key];
+        saveUserData().then(() => { openNoteModal(selectedCalendarDate); renderTodayNotes(); });
+      }
+    }
+
+    function getKey(date) { return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
+
+    function closeModal() { document.getElementById('noteModal').style.display = 'none'; renderCalendar(currentCalendarDate); }
+
+    function setupCalendarEvents() {
+      ['prevMonth','nextMonth','prevMonthHeader','nextMonthHeader'].forEach(id => {
+        document.getElementById(id).onclick = () => navCalendar(document.getElementById(id).id.includes('prev') ? -1 : 1);
+      });
+      ['prevYear','nextYear'].forEach(id => {
+        document.getElementById(id).onclick = () => navCalendar(document.getElementById(id).id.includes('prev') ? -12 : 12);
+      });
+      document.getElementById('todayBtn').onclick = () => { currentCalendarDate = new Date(); renderCalendar(currentCalendarDate); };
+      document.getElementById('monthSelect').onchange = e => { currentCalendarDate.setMonth(e.target.value); renderCalendar(currentCalendarDate); };
+      document.getElementById('yearSelect').onchange = e => { currentCalendarDate.setFullYear(e.target.value); renderCalendar(currentCalendarDate); };
+      document.querySelector('.close').onclick = closeModal;
+      document.getElementById('cancelNote').onclick = closeModal;
+      window.onclick = e => { if (e.target === document.getElementById('noteModal')) closeModal(); };
+    }
+
+    function navCalendar(months) {
+      currentCalendarDate.setMonth(currentCalendarDate.getMonth() + months);
+      renderCalendar(currentCalendarDate);
+    }
+
+    function renderTodayNotes() {
+      const today = new Date();
+      const key = getKey(today);
+      const notes = (userData.calendarNotes[key] || []);
+      const container = document.getElementById('todayNotesList');
+      container.innerHTML = notes.length ? '<ul>' + notes.map(n => `<li title="${n.text}">${n.title}</li>`).join('') + '</ul>' : '<p class="empty">Nothing today</p>';
+    }
+
+    // Init
+    renderGallery();
+  </script>
+</body>
+</html>
